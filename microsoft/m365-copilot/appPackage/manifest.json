@@ -1,0 +1,35 @@
+{
+    "$schema": "https://developer.microsoft.com/json-schemas/teams/v1.24/MicrosoftTeams.schema.json",
+    "manifestVersion": "1.24",
+    "version": "${{TEAMS_APP_VERSION}}",
+    "id": "${{TEAMS_APP_ID}}",
+    "developer": {
+        "name": "Caplo",
+        "websiteUrl": "https://caplo.ai",
+        "privacyUrl": "https://caplo.ai/privacy",
+        "termsOfUseUrl": "https://caplo.ai/terms"
+    },
+    "icons": {
+        "color": "color.png",
+        "outline": "outline.png"
+    },
+    "name": {
+        "short": "Caplo${{APP_NAME_SUFFIX}}",
+        "full": "Caplo enterprise architecture${{APP_NAME_SUFFIX}}"
+    },
+    "description": {
+        "short": "Ask about and change your Caplo architecture repository.",
+        "full": "Caplo in Microsoft 365 Copilot. Ask which applications, capabilities and processes exist and how they relate, read diagrams, documents and reports, and propose changes in a Caplo draft for review. You sign in with your own Caplo account and pick the workspace to use."
+    },
+    "accentColor": "#00B07D",
+    "copilotAgents": {
+        "declarativeAgents": [
+            {
+                "id": "caploAgent",
+                "file": "declarativeAgent.json"
+            }
+        ]
+    },
+    "permissions": ["identity"],
+    "validDomains": []
+}

@@ -1,0 +1,64 @@
+# yaml-language-server: $schema=https://aka.ms/m365-agents-toolkits/v1.13/yaml.schema.json
+# Lifecycle for `wiqd plugin provision --env <env>` (or the Agents Toolkit). See README.md.
+# The steps mirror what `wiqd agent add action --mcp-auth-type oauth-dynamic` generates.
+version: v1.13
+
+environmentFolderPath: ./env
+
+provision:
+    # Copies appPackage/ to build/appPackage.<env>/ and adds the optional capabilities the env file
+    # turns on, such as SharePoint with ENABLE_SHAREPOINT=true. Runs first, so a wrong setting
+    # stops provisioning before anything is created.
+    - uses: script
+      with:
+          run: node scripts/build.mjs ${{TEAMSFX_ENV}} --stage
+
+    # Registers the app in the Teams Developer Portal. Skipped when TEAMS_APP_ID already exists.
+    - uses: teamsApp/create
+      with:
+          name: Caplo${{APP_NAME_SUFFIX}}
+      writeToEnvironmentFile:
+          teamsAppId: TEAMS_APP_ID
+
+    # Dynamic client registration: Microsoft registers an OAuth client with Caplo's authorization
+    # server (found through https://app.caplo.ai/.well-known/oauth-protected-resource) and stores
+    # it as an auth config. Leave CAPLO_MCP_AUTH_ID empty the first time; provisioning fills it in.
+    # AnyApp: the config isn't tied to this app ID. AnyTenant: the zip built from the same env
+    # file also signs in from another tenant.
+    - uses: dcr/register
+      with:
+          name: caplo-mcp-${{TEAMSFX_ENV}}
+          appId: ${{TEAMS_APP_ID}}
+          applicableToApps: AnyApp
+          targetAudience: AnyTenant
+          mcpResourceUrl: ${{CAPLO_MCP_URL}}
+          targetUrlsShouldStartWith:
+              - ${{CAPLO_MCP_URL}}
+      writeToEnvironmentFile:
+          configurationId: CAPLO_MCP_AUTH_ID
+
+    # Builds the package from build/appPackage.<env>/ with this environment's values.
+    - uses: teamsApp/zipAppPackage
+      with:
+          manifestPath: ./build/appPackage.${{TEAMSFX_ENV}}/manifest.json
+          outputZipPath: ./build/provision/appPackage.${{TEAMSFX_ENV}}.zip
+          outputFolder: ./build/provision
+
+    - uses: teamsApp/validateAppPackage
+      with:
+          appPackagePath: ./build/provision/appPackage.${{TEAMSFX_ENV}}.zip
+
+    - uses: teamsApp/update
+      with:
+          appPackagePath: ./build/provision/appPackage.${{TEAMSFX_ENV}}.zip
+
+    # Installs the agent in Copilot for you (personal) or for sharing in the organization (shared).
+    - uses: copilotAgent/publish
+      with:
+          appPackagePath: ./build/provision/appPackage.${{TEAMSFX_ENV}}.zip
+          scope: ${{AGENT_SCOPE}}
+      writeToEnvironmentFile:
+          titleId: M365_TITLE_ID
+          appId: M365_APP_ID
+          shareLink: SHARE_LINK
+projectId: 8d488049-903b-4b02-881c-ba80c620ff48
