@@ -1,0 +1,14 @@
+# OS and editor files
+.DS_Store
+Thumbs.db
+.idea/
+*.swp
+
+# Dependencies and logs
+node_modules/
+*.log
+
+# Local settings and secrets. Only the .env.example files belong in the repository.
+.env
+.env.*
+!.env.example
