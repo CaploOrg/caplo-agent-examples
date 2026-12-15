@@ -6,6 +6,13 @@ version: v1.13
 environmentFolderPath: ./env
 
 provision:
+    # Copies appPackage/ to build/appPackage.<env>/ and adds the optional capabilities the env file
+    # turns on, such as SharePoint with ENABLE_SHAREPOINT=true. Runs first, so a wrong setting
+    # stops provisioning before anything is created.
+    - uses: script
+      with:
+          run: node scripts/build.mjs ${{TEAMSFX_ENV}} --stage
+
     # Registers the app in the Teams Developer Portal. Skipped when TEAMS_APP_ID already exists.
     - uses: teamsApp/create
       with:
@@ -30,11 +37,10 @@ provision:
       writeToEnvironmentFile:
           configurationId: CAPLO_MCP_AUTH_ID
 
-    # Builds the package from appPackage/ with this environment's values. This package never
-    # includes the optional SharePoint capability; scripts/build.mjs does.
+    # Builds the package from build/appPackage.<env>/ with this environment's values.
     - uses: teamsApp/zipAppPackage
       with:
-          manifestPath: ./appPackage/manifest.json
+          manifestPath: ./build/appPackage.${{TEAMSFX_ENV}}/manifest.json
           outputZipPath: ./build/provision/appPackage.${{TEAMSFX_ENV}}.zip
           outputFolder: ./build/provision
 

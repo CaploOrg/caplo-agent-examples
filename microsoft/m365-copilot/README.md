@@ -5,13 +5,32 @@ is no code to host: Copilot calls `/mcp` directly with each user's own Caplo OAu
 
 This folder is a Microsoft 365 Agents Toolkit project. One command registers the app in your
 Microsoft 365 tenant, sets up sign-in and installs the agent in Copilot. A separate script builds
-the same agent as a zip, for an admin to upload or to add the optional SharePoint capability.
+the same agent as a zip, for an admin to upload.
 
 Before you start:
 
 - Every user needs a Caplo account and access to Microsoft 365 Copilot Chat.
 - Provisioning installs a custom app, so the Microsoft 365 account you provision with must be
   allowed to upload custom apps in your tenant. Ask your admin if it isn't.
+
+## With or without SharePoint
+
+The agent always has Caplo, web search and the code interpreter. It can also search SharePoint and
+OneDrive, if your licences allow it. One setting in the env file chooses
+([step 2](#2-create-the-env-file)); provisioning and the zip both follow it.
+
+|                | Without SharePoint (default)               | With SharePoint                                                                                 |
+| -------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| Setting        | `ENABLE_SHAREPOINT=false`                  | `ENABLE_SHAREPOINT=true`                                                                        |
+| Who can use it | Every user with Microsoft 365 Copilot Chat | Only where every user has a Microsoft 365 Copilot licence, or pay-as-you-go billing is on       |
+| What it adds   |                                            | Searches the SharePoint and OneDrive files each user can already open, such as solution designs |
+
+Microsoft checks the licence for the agent as a whole. Users who don't have it can't use the agent at
+all, and in a tenant without licences Microsoft refuses to install it. So choose **With
+SharePoint** only when it holds for everyone who should use the agent.
+
+To change your choice later, change the setting, bump `TEAMS_APP_VERSION` and provision again (or
+build the zip again).
 
 | File                                  | What it is                                                                                       |
 | ------------------------------------- | ------------------------------------------------------------------------------------------------ |
@@ -22,8 +41,8 @@ Before you start:
 | `appPackage/ai-plugin.json`           | Plugin manifest v2.4 with one `RemoteMCPServer` runtime                                          |
 | `appPackage/color.png`, `outline.png` | Icons (192×192 colour, 32×32 white on transparent)                                               |
 | `env/.env.example`                    | The settings per environment; copy to `env/.env.<env>` (gitignored)                              |
-| `optional/sharepoint/`                | SharePoint and OneDrive: capability and instructions, zip only, with `ENABLE_SHAREPOINT=true`    |
-| `scripts/build.mjs`                   | Builds the zip: fills in `${{…}}` placeholders and adds optional capabilities                    |
+| `optional/sharepoint/`                | SharePoint and OneDrive: capability and instructions, added with `ENABLE_SHAREPOINT=true`        |
+| `scripts/build.mjs`                   | Adds the optional capabilities for provisioning (`--stage`) and builds the zip                   |
 
 Tools are discovered at run time (`"functions": []`, `"run_for_functions": ["*"]`, no
 `mcp_tool_description`). New or changed Caplo MCP tools reach Copilot without a new package;
@@ -69,6 +88,9 @@ The defaults point at Caplo's hosted service. Leave `TEAMS_APP_ID`, `CAPLO_MCP_A
 Keep the file afterwards. It isn't in the repository, and without it the next provisioning run
 creates a second app and a second sign-in registration.
 
+Set `ENABLE_SHAREPOINT` to `true` or `false`, as chosen in
+[With or without SharePoint](#with-or-without-sharepoint).
+
 `AGENT_SCOPE=shared` installs the agent so you can share it with colleagues (provisioning writes the
 link to `SHARE_LINK`). `personal` installs it for you only.
 
@@ -86,9 +108,12 @@ wiqd plugin provision --env prod
 
 Provisioning runs these steps from `m365agents.yml`:
 
-1. **`teamsApp/create`** registers the app in the Teams Developer Portal, or reuses the one in
+1. **`script`** runs `node scripts/build.mjs prod --stage`. It copies `appPackage/` to
+   `build/appPackage.prod/` and, with `ENABLE_SHAREPOINT=true`, adds the SharePoint capability and
+   its instructions from `optional/sharepoint/`.
+2. **`teamsApp/create`** registers the app in the Teams Developer Portal, or reuses the one in
    `TEAMS_APP_ID`.
-2. **`dcr/register`** sets up sign-in, unless `CAPLO_MCP_AUTH_ID` already has a value. Microsoft
+3. **`dcr/register`** sets up sign-in, unless `CAPLO_MCP_AUTH_ID` already has a value. Microsoft
    reads `https://app.caplo.ai/.well-known/oauth-protected-resource`, finds Caplo's authorization
    server, registers an OAuth client there on its own (dynamic client registration, RFC 7591) and
    stores it as an **auth config** in its Enterprise token store. `ai-plugin.json` names that
@@ -96,9 +121,9 @@ Provisioning runs these steps from `m365agents.yml`:
    user still signs in to Caplo themselves. It's registered for any app and any tenant (`AnyApp`,
    `AnyTenant`), so the zip from [step 4](#4-build-a-zip-optional) also works in another tenant,
    for example a test tenant.
-3. **`teamsApp/zipAppPackage`**, **`validateAppPackage`** and **`update`** build the package
-   into `build/provision/`, check it and upload it to the app.
-4. **`copilotAgent/publish`** installs the agent in Copilot with `AGENT_SCOPE`.
+4. **`teamsApp/zipAppPackage`**, **`validateAppPackage`** and **`update`** build the package from
+   `build/appPackage.prod/` into `build/provision/`, check it and upload it to the app.
+5. **`copilotAgent/publish`** installs the agent in Copilot with `AGENT_SCOPE`.
 
 Then open Microsoft 365 Copilot, pick **Caplo** from the agents and ask something, for example
 "Which applications support the order process?". The first tool call shows a sign-in button. It
@@ -124,10 +149,8 @@ wrote:
 node scripts/build.mjs prod
 ```
 
-This writes `build/caplo-copilot-prod.zip`. Only the zip can include the optional SharePoint
-capability: set `ENABLE_SHAREPOINT=true` in the env file for a tenant where every user has a
-Microsoft 365 Copilot licence or pay-as-you-go billing is on (see
-[Behaviour and limits](#behaviour-and-limits)).
+This writes `build/caplo-copilot-prod.zip`, with or without SharePoint as `ENABLE_SHAREPOINT` in
+the env file says.
 
 Where it goes:
 
@@ -156,13 +179,13 @@ that app's package: bump `TEAMS_APP_VERSION` first.
   (Excel, CSV, Word, PDF) and produces files to download. Its files last for the session only.
   Every Copilot Chat user gets it, licensed or not. Useful for "add the applications in this
   spreadsheet to a draft": it reads the rows and the agent passes them to `create_entities`.
-- **SharePoint and OneDrive** (`OneDriveAndSharePoint`, unscoped, **zip only, off by default**):
-  Copilot searches the files each user can already open, for example architecture decision records
-  and solution designs, and the agent turns what it finds into draft changes. It needs a Microsoft
-  365 Copilot licence, or pay-as-you-go billing in the tenant. Without that, Microsoft refuses to
-  install the whole app ("you need a Microsoft 365 Copilot licence"), so provisioning never adds it
-  and the zip only with `ENABLE_SHAREPOINT=true`; the build then adds the capability and its
-  instructions from `optional/sharepoint/`. To limit it to your architecture site, add
+- **SharePoint and OneDrive** (`OneDriveAndSharePoint`, unscoped, **off by default**): Copilot
+  searches the files each user can already open, for example architecture decision records and
+  solution designs, and the agent turns what it finds into draft changes. It needs a Microsoft 365
+  Copilot licence or pay-as-you-go billing (see
+  [With or without SharePoint](#with-or-without-sharepoint)). With `ENABLE_SHAREPOINT=true`, the
+  build script adds the capability and its instructions from `optional/sharepoint/`, for
+  provisioning and for the zip. To limit it to your architecture site, add
   `"items_by_url": [{ "url": "https://<tenant>.sharepoint.com/sites/<site>" }]` to
   `optional/sharepoint/capability.json`.
 - Web pages and files plus write tools invite prompt injection. The instructions treat their text as
@@ -175,13 +198,13 @@ that app's package: bump `TEAMS_APP_VERSION` first.
 
 ## Troubleshooting
 
-| Symptom                                                              | Fix                                                                                                                 |
-| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Install fails with "you need a Microsoft 365 Copilot licence"        | The zip was built with `ENABLE_SHAREPOINT=true` for a tenant without licences. Build it again with `false`.         |
-| `build.mjs` says `TEAMS_APP_ID` or `CAPLO_MCP_AUTH_ID` is empty      | Provision that environment first; the zip uses the IDs provisioning writes.                                         |
-| A second Caplo app or auth config appeared                           | The env file was lost or the IDs were cleared. Put the old IDs back from the earlier file, or remove the extra app. |
-| Sign-in fails at the token step with `invalid authentication method` | Contact Caplo support.                                                                                              |
-| "This MCP connection was revoked" or "has no Caplo workspace"        | Revoke the connection in Caplo **Settings > MCP connections**, then sign out of Caplo in Copilot and sign in again. |
+| Symptom                                                              | Fix                                                                                                                                                                 |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Install fails with "you need a Microsoft 365 Copilot licence"        | The agent has SharePoint (`ENABLE_SHAREPOINT=true`) in a tenant without licences. Set it to `false`, bump `TEAMS_APP_VERSION` and provision or build the zip again. |
+| `build.mjs` says `TEAMS_APP_ID` or `CAPLO_MCP_AUTH_ID` is empty      | Provision that environment first; the zip uses the IDs provisioning writes.                                                                                         |
+| A second Caplo app or auth config appeared                           | The env file was lost or the IDs were cleared. Put the old IDs back from the earlier file, or remove the extra app.                                                 |
+| Sign-in fails at the token step with `invalid authentication method` | Contact Caplo support.                                                                                                                                              |
+| "This MCP connection was revoked" or "has no Caplo workspace"        | Revoke the connection in Caplo **Settings > MCP connections**, then sign out of Caplo in Copilot and sign in again.                                                 |
 
 ## References
 
