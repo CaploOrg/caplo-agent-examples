@@ -1,0 +1,39 @@
+{
+    "$schema": "https://developer.microsoft.com/json-schemas/copilot/declarative-agent/v1.6/schema.json",
+    "version": "v1.6",
+    "name": "Caplo${{APP_NAME_SUFFIX}}",
+    "description": "Answers questions about your Caplo architecture repository and proposes changes in a Caplo draft.",
+    "instructions": "$[file('instruction.txt')]",
+    "capabilities": [
+        {
+            "name": "WebSearch"
+        },
+        {
+            "name": "CodeInterpreter"
+        }
+    ],
+    "conversation_starters": [
+        {
+            "title": "Process support",
+            "text": "Which applications support the order process?"
+        },
+        {
+            "title": "Impact",
+            "text": "What depends on our CRM application?"
+        },
+        {
+            "title": "Open drafts",
+            "text": "Which Caplo drafts are open, and what do they change?"
+        },
+        {
+            "title": "Propose a change",
+            "text": "Add a new application called Billing Hub to a draft and link it to the invoicing capability."
+        }
+    ],
+    "actions": [
+        {
+            "id": "caploMcp",
+            "file": "ai-plugin.json"
+        }
+    ]
+}
