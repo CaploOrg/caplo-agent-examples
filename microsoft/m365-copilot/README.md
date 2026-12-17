@@ -36,7 +36,7 @@ build the zip again).
 | ------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | `m365agents.yml`                      | Provisioning steps for `wiqd plugin provision` (or the Agents Toolkit in VS Code)                |
 | `appPackage/manifest.json`            | Microsoft 365 app manifest (v1.24) with one declarative agent                                    |
-| `appPackage/declarativeAgent.json`    | The agent (manifest v1.6): name, conversation starters, web search, code interpreter, one action |
+| `appPackage/declarativeAgent.json`    | The agent (manifest v1.7): name, conversation starters, web search, code interpreter, one action |
 | `appPackage/instruction.txt`          | The agent's instructions                                                                         |
 | `appPackage/ai-plugin.json`           | Plugin manifest v2.4 with one `RemoteMCPServer` runtime                                          |
 | `appPackage/color.png`, `outline.png` | Icons (192×192 colour, 32×32 white on transparent)                                               |
@@ -170,6 +170,9 @@ that app's package: bump `TEAMS_APP_VERSION` first.
 - To switch workspace, revoke the connection in Caplo under **Settings > MCP connections**, then
   sign out of Caplo in Copilot (chat settings, **Agents**) and sign in again.
 - Writes go into drafts, as for every MCP client. The agent can't publish.
+- **Think deeper** by default (`behavior_overrides.default_response_mode`): Copilot answers in
+  reasoning mode, which is slower. Users can switch to **Quick response** or **Auto** in Copilot's
+  model selector. The model itself is Copilot's: a declarative agent can't choose one.
 - **Web search** (`WebSearch`, all sites): Copilot searches Bing and grounds answers in the
   results, for example a vendor's end-of-support date. It's search, not browsing: Microsoft doesn't
   document reading a specific URL, and there is no web fetch capability for declarative agents. An

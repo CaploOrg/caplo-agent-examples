@@ -1,9 +1,12 @@
 {
-    "$schema": "https://developer.microsoft.com/json-schemas/copilot/declarative-agent/v1.6/schema.json",
-    "version": "v1.6",
+    "$schema": "https://developer.microsoft.com/json-schemas/copilot/declarative-agent/v1.7/schema.json",
+    "version": "v1.7",
     "name": "Caplo${{APP_NAME_SUFFIX}}",
     "description": "Answers questions about your Caplo architecture repository and proposes changes in a Caplo draft.",
     "instructions": "$[file('instruction.txt')]",
+    "behavior_overrides": {
+        "default_response_mode": "Think deeper"
+    },
     "capabilities": [
         {
             "name": "WebSearch"
