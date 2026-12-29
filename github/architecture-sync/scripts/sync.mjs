@@ -7,7 +7,7 @@
  *   1. Checks the inputs and the Caplo API key.
  *   2. Looks for an open draft from an earlier run, so that runs add to one draft.
  *   3. Runs the agent with instructions.md and every Caplo tool the API key allows.
- *   4. Makes sure that the description of the draft links to the repository.
+ *   4. Writes the description of the draft, with a link to the repository, and keeps people's notes.
  *   5. Writes the job summary and the outputs of the action.
  */
 import { spawn } from 'node:child_process';
@@ -39,11 +39,15 @@ const PROVIDERS = {
     foundry: 'CLAUDE_CODE_USE_FOUNDRY',
 };
 
+/** Separates the text of the sync from the notes of people in the description of a draft. */
+const NOTES_LINE =
+    'The next sync replaces the text above this line. Notes below it are kept, so add yours here.';
+
 /** What the agent answers with. Claude Code checks the answer against this schema. */
 const RESULT_SCHEMA = {
     type: 'object',
     additionalProperties: false,
-    required: ['inSync', 'summary', 'changes', 'toCheck'],
+    required: ['inSync', 'summary', 'changes', 'toCheck', 'draftDescription'],
     properties: {
         inSync: { type: 'boolean' },
         summary: { type: 'string' },
@@ -70,6 +74,7 @@ const RESULT_SCHEMA = {
             },
         },
         toCheck: { type: 'array', items: { type: 'string' } },
+        draftDescription: { type: 'string' },
     },
 };
 
@@ -98,7 +103,7 @@ async function main() {
         );
     }
 
-    if (draft) await linkRepository(draft);
+    if (draft) await describeDraft(draft, earlierDraft, result.draftDescription);
 
     setOutput('in-sync', String(result.inSync));
     setOutput('draft-url', draft?.url ?? '');
@@ -171,7 +176,6 @@ function readInputs() {
         maxBudgetUsd,
         model: env('SYNC_MODEL'),
         provider,
-        repositoryUrl,
         sourceLine: repositoryUrl && `Source: [${repository}](${repositoryUrl})`,
     };
 }
@@ -222,23 +226,46 @@ async function findOpenDraft() {
 }
 
 /**
- * The agent is told to start the description with the link to the repository. This adds the link when
- * it didn't. The REST API can't change a draft, so this calls the MCP tool that can.
+ * Writes the agent's text in the description of the draft, between the link to the repository and
+ * NOTES_LINE. Text that people wrote above the link or below that line stays.
  */
-async function linkRepository(draft) {
-    const description = draft.description ?? '';
-    if (!input.sourceLine || description.includes(`](${input.repositoryUrl})`)) return;
+async function describeDraft(draft, earlierDraft, text) {
+    // The agent is told to leave the description alone. If it replaced it anyway, the notes are
+    // still in the text from before the run.
+    const current = draft.description?.includes(NOTES_LINE)
+        ? draft.description
+        : (earlierDraft?.description ?? '');
+    const { above, own, notes } = splitDescription(current);
+    const newText = text
+        .split(NOTES_LINE)[0]
+        .replace(input.sourceLine ?? '', '')
+        .trim();
+    const description = [above, input.sourceLine, newText || own, NOTES_LINE, notes]
+        .filter(Boolean)
+        .join('\n\n');
+    if (description === draft.description) return;
+
     try {
-        await callCaploTool('update_draft', {
-            draftId: draft.id,
-            description: `${input.sourceLine}\n\n${description}`.trim(),
-        });
+        // The REST API can't change a draft, the MCP tool can.
+        await callCaploTool('update_draft', { draftId: draft.id, description });
     } catch (error) {
-        // The changes are in the draft, so a missing link is no reason to fail the run.
+        // The changes are in the draft, so an old description is no reason to fail the run.
         console.log(
-            `::warning title=Caplo architecture sync::${escapeCommand(`The draft has no link to the repository: ${error.message}`)}`
+            `::warning title=Caplo architecture sync::${escapeCommand(`The description of the draft is not up to date: ${error.message}`)}`
         );
     }
+}
+
+function splitDescription(description) {
+    const end = description.indexOf(NOTES_LINE);
+    // Without the line there is no telling who wrote what, so all of it counts as notes.
+    if (end === -1) return { above: '', own: '', notes: description.trim() };
+    const link = input.sourceLine ? description.lastIndexOf(input.sourceLine, end) : -1;
+    return {
+        above: link === -1 ? '' : description.slice(0, link).trim(),
+        own: description.slice(link === -1 ? 0 : link + input.sourceLine.length, end).trim(),
+        notes: description.slice(end + NOTES_LINE.length).trim(),
+    };
 }
 
 async function callCaploTool(name, args) {
@@ -278,9 +305,6 @@ function buildPrompt(draft) {
             : '- What it implements in Caplo: not given, find it yourself',
         input.dryRun && '- Dry run: yes. Change nothing in Caplo, only report.',
         !input.dryRun && `- Draft name: ${input.draftName}`,
-        !input.dryRun &&
-            input.sourceLine &&
-            `- First line of the draft description: ${input.sourceLine}`,
         draft && `- Draft id: ${draft.id} (an open draft from an earlier run)`,
         !input.dryRun && `- Deletions allowed: ${input.allowDeletes ? 'yes' : 'no'}`,
     ];

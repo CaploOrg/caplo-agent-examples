@@ -340,6 +340,8 @@ it on the whole repository instead and name all applications in `application`.
   publish one.
 - It keeps **one open draft per codebase**. While that draft is open, later runs add to it. After you
   publish or delete it, the next run that finds a difference starts a new one.
+- It keeps **your notes in the description of the draft**. Each run replaces only its own text. Add your notes
+  below the line that says so.
 - It uses the entity types **your workspace has turned on**, and looks at how you modelled similar things.
 - It adds only what a file proves. Something in Caplo without a trace in the code is reported under **To
   check by hand**, not deleted: it may live in another repository.
