@@ -344,12 +344,16 @@ it on the whole repository instead and name all applications in `application`.
 - It adds and updates **entities and relations**, always in a draft. Caplo has no tool for an agent to
   publish one.
 - It keeps **one open draft per codebase**. While that draft is open, later runs add to it. After you
-  publish or delete it, the next run that finds a difference starts a new one.
+  publish or delete it, the next run that finds a difference starts a new one. Caplo doesn't use the name of a
+  published draft again, so the new one gets a number, such as `Architecture sync: <owner>/<repository> (2)`.
 - It keeps **your notes in the description of the draft**. Each run replaces only its own text. Add your notes
   below the line that says so.
-- It uses the entity types **your workspace has turned on**, and looks at how you modelled similar things.
+- It uses the entity types **your workspace has turned on**, and copies how you modelled similar things.
+- It adds a relation only when Caplo **doesn't show that connection yet in any way**, also not through a
+  function, a service or the parent application. How you modelled it is your choice, not a difference.
 - It adds only what a file proves. Something in Caplo without a trace in the code is reported under **To
-  check by hand**, not deleted: it may live in another repository.
+  check by hand**, not deleted: it may live in another repository. The same goes for a mistake in Caplo that
+  it can only correct by deleting something, unless you set `allow-deletes`.
 - It leaves owners, costs, lifecycle and other fields that people maintain.
 - It leaves diagrams, BPMN, documents, reports and pages alone, unless you ask for them in
   `instructions`, for example "Add new systems to the diagram Order landscape". It can't edit an existing
@@ -372,6 +376,9 @@ An AI agent can be wrong. The draft is there so that a person decides.
 - **Your code goes to the model provider you choose.** The agent sends it the files it reads and what it
   looks up in Caplo. It doesn't upload files to Caplo: only the entities, relations and descriptions in the
   draft.
+- **A script lists the hosts your code names**, such as `api.stripe.com`, with the file and line, and gives that
+  list to the agent. That way each run checks the same systems. It takes only the host name, never the rest
+  of the URL, and skips `.env`, `*.pem` and `*.key` files.
 - **The report is as public as your repository.** The log and the job summary name systems from your
   workspace. In a public repository, anyone can read them.
 - **Don't run it on `pull_request_target`.** That gives the code of strangers access to your secrets.
@@ -406,11 +413,11 @@ To spend less, [run it less often](#when-to-run-it), or point `path` at the part
 
 ## How it works, and how to adapt it
 
-| File                                   | What it is                                                                             |
-| -------------------------------------- | -------------------------------------------------------------------------------------- |
-| [`action.yml`](action.yml)             | The action: its inputs and outputs. Installs Claude Code and starts the script         |
-| [`scripts/sync.mjs`](scripts/sync.mjs) | Checks the key, finds the open draft, runs the agent, writes the report                |
-| [`instructions.md`](instructions.md)   | What the agent is told: what to look for, what to leave out, and how to fill the draft |
+| File                                   | What it is                                                                               |
+| -------------------------------------- | ---------------------------------------------------------------------------------------- |
+| [`action.yml`](action.yml)             | The action: its inputs and outputs. Installs Claude Code and starts the script           |
+| [`scripts/sync.mjs`](scripts/sync.mjs) | Checks the key, finds the open draft, lists the hosts, runs the agent, writes the report |
+| [`instructions.md`](instructions.md)   | What the agent is told: what to look for, what to leave out, and how to fill the draft   |
 
 The agent is [Claude Code](https://code.claude.com/docs/en/headless) running without a user, connected to
 Caplo's hosted MCP server at `https://app.caplo.ai/mcp`
