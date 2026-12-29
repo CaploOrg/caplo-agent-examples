@@ -74,9 +74,9 @@ Save this as `.github/workflows/caplo-architecture-sync.yml`:
 name: Caplo architecture sync
 
 on:
+    push:
+        branches: [main] # after every merge to main
     workflow_dispatch: # the Run workflow button
-    schedule:
-        - cron: '0 5 * * 1' # every Monday at 05:00 UTC
 
 permissions:
     contents: read
@@ -101,14 +101,16 @@ jobs:
                   dry-run: true
 ```
 
+If your default branch isn't `main`, change it under `branches`.
+
 Change `application` to the name this codebase has in Caplo. You can leave it out: the agent then looks
 for it. When it isn't sure, it changes nothing and reports the applications it found.
 
 ### 4. Try it, then turn off the dry run
 
-Merge the workflow to your default branch. Then open **Actions > Caplo architecture sync > Run
-workflow**. With `dry-run: true` the agent only reports what it would change. Read the report on the
-page of the run.
+Merge the workflow to `main`. That starts the first run, which you find under **Actions > Caplo
+architecture sync**. With `dry-run: true` the agent only reports what it would change. Read the report on
+the page of the run. To run it again without a merge, use **Run workflow** there.
 
 When the report makes sense, remove the `dry-run` line. The next run that finds a difference creates a
 draft named `Architecture sync: <owner>/<repository>`. Open it from the report, review it and publish it
@@ -275,13 +277,16 @@ For example, to post in Slack when there is something to review, give the sync s
 
 ## When to run it
 
-Architecture changes slowly, so once a week is enough for most repositories. Each run reads the codebase
-again and uses model tokens, also when nothing changed.
+The example runs after every merge to `main`, so the draft follows your code. Each run reads the codebase
+again and uses model tokens, also when nothing changed. If you merge often, you can run it less:
 
-- **On a schedule**: the default above.
+- **When key files change**: add `paths` under `push`, for example `docker-compose.yml`, `infra/**` and
+  `openapi/**`. A new call to another system in the code itself then waits for the next run.
 - **After a release**: `on: release: types: [published]`.
-- **When key files change**: a `push` to `main` with `paths`, for example `docker-compose.yml`,
-  `infra/**` and `openapi/**`.
+- **On a schedule**: `on: schedule: - cron: '0 5 * * 1'` runs every Monday at 05:00 UTC.
+
+After several quick merges, `concurrency` lets the current run finish and keeps only the newest one waiting.
+Nothing is missed, because every run looks at the whole codebase.
 
 A run compares the whole codebase, not only the last commit. On a pull request it would therefore report
 every difference, not only those of the pull request.
@@ -375,13 +380,13 @@ An AI agent can be wrong. The draft is there so that a person decides.
 ## Cost
 
 Every run starts from scratch, so the cost depends on the size of the codebase and of your landscape. The
-report ends with an estimate of the model cost of that run. Do one dry run to see what yours costs before
-you schedule it.
+report ends with an estimate of the model cost of that run. The dry run in step 4 shows what yours costs, before
+you run it after every merge.
 
 `max-budget-usd` stops a run that gets out of hand. A run can end slightly above it, and stopping halfway can
 leave the draft incomplete. The next run continues that draft.
 
-To spend less, run less often, or point `path` at the part that matters.
+To spend less, [run it less often](#when-to-run-it), or point `path` at the part that matters.
 
 ## Troubleshooting
 
