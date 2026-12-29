@@ -7,7 +7,8 @@
  *   1. Checks the inputs and the Caplo API key.
  *   2. Looks for an open draft from an earlier run, so that runs add to one draft.
  *   3. Runs the agent with instructions.md and every Caplo tool the API key allows.
- *   4. Writes the job summary and the outputs of the action.
+ *   4. Makes sure that the description of the draft links to the repository.
+ *   5. Writes the job summary and the outputs of the action.
  */
 import { spawn } from 'node:child_process';
 import { appendFileSync, existsSync, mkdtempSync, rmSync, statSync } from 'node:fs';
@@ -97,6 +98,8 @@ async function main() {
         );
     }
 
+    if (draft) await linkRepository(draft);
+
     setOutput('in-sync', String(result.inSync));
     setOutput('draft-url', draft?.url ?? '');
     const summary = renderSummary(result, draft, costUsd);
@@ -151,6 +154,10 @@ function readInputs() {
 
     const repository = process.env.GITHUB_REPOSITORY || 'local';
     const component = path ? `${repository}/${path}` : repository;
+    // GitHub sets both variables. Without them, on your own machine for example, there is no link.
+    const server = process.env.GITHUB_SERVER_URL;
+    const repositoryUrl =
+        server && process.env.GITHUB_REPOSITORY ? `${server}/${repository}` : undefined;
     return {
         allowDeletes: flag('SYNC_ALLOW_DELETES', 'allow-deletes'),
         application: env('SYNC_APPLICATION'),
@@ -164,6 +171,8 @@ function readInputs() {
         maxBudgetUsd,
         model: env('SYNC_MODEL'),
         provider,
+        repositoryUrl,
+        sourceLine: repositoryUrl && `Source: [${repository}](${repositoryUrl})`,
     };
 }
 
@@ -212,6 +221,52 @@ async function findOpenDraft() {
     return undefined;
 }
 
+/**
+ * The agent is told to start the description with the link to the repository. This adds the link when
+ * it didn't. The REST API can't change a draft, so this calls the MCP tool that can.
+ */
+async function linkRepository(draft) {
+    const description = draft.description ?? '';
+    if (!input.sourceLine || description.includes(`](${input.repositoryUrl})`)) return;
+    try {
+        await callCaploTool('update_draft', {
+            draftId: draft.id,
+            description: `${input.sourceLine}\n\n${description}`.trim(),
+        });
+    } catch (error) {
+        // The changes are in the draft, so a missing link is no reason to fail the run.
+        console.log(
+            `::warning title=Caplo architecture sync::${escapeCommand(`The draft has no link to the repository: ${error.message}`)}`
+        );
+    }
+}
+
+async function callCaploTool(name, args) {
+    const response = await fetch(`${input.caploUrl}/mcp`, {
+        method: 'POST',
+        headers: {
+            Accept: 'application/json, text/event-stream',
+            Authorization: `Bearer ${process.env.CAPLO_API_KEY.trim()}`,
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            jsonrpc: '2.0',
+            id: 1,
+            method: 'tools/call',
+            params: { name, arguments: args },
+        }),
+        signal: AbortSignal.timeout(30_000),
+    });
+    const body = await response.text();
+    if (!response.ok) throw new Error(`Caplo answered ${response.status} on ${name}.`);
+    // The answer is one JSON message, sent as plain JSON or as an event stream.
+    const data = body.match(/^data: ?(\{.*)$/m)?.[1] ?? body;
+    const { error, result } = JSON.parse(data);
+    if (error || result?.isError) {
+        throw new Error(error?.message ?? result.content?.[0]?.text ?? `${name} failed.`);
+    }
+}
+
 function buildPrompt(draft) {
     const lines = [
         'Compare this codebase with Caplo and follow your instructions.',
@@ -223,6 +278,9 @@ function buildPrompt(draft) {
             : '- What it implements in Caplo: not given, find it yourself',
         input.dryRun && '- Dry run: yes. Change nothing in Caplo, only report.',
         !input.dryRun && `- Draft name: ${input.draftName}`,
+        !input.dryRun &&
+            input.sourceLine &&
+            `- First line of the draft description: ${input.sourceLine}`,
         draft && `- Draft id: ${draft.id} (an open draft from an earlier run)`,
         !input.dryRun && `- Deletions allowed: ${input.allowDeletes ? 'yes' : 'no'}`,
     ];

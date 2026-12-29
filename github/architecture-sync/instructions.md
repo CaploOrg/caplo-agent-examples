@@ -63,7 +63,7 @@ Otherwise:
 2. Call create_entities, then create_relations, and update_entities or update_relation for corrections. Give every new entity a one-sentence description when its type has that property.
 3. Read the result of each call. Fix the items that came back as an error, or report them under toCheck.
 4. Call list_changes with the draftId, and page on while there is more. Check that the draft holds what you meant to change.
-5. Call update_draft to set the description of the draft, for the reviewer: one or two sentences on what changed and why, a list of all changes in the draft with the file that proves each one, and what to check by hand. Name the repository and commit. When you continued an existing draft, describe the whole draft, not only this run.
+5. Call update_draft to set the description of the draft, for the reviewer, in Markdown. When the user message gives a first line for it, start with that line, exactly as given: it links to the repository. Then write one or two sentences on what changed and why, a list of all changes in the draft with the file that proves each one, and what to check by hand. Name the commit. When you continued an existing draft, describe the whole draft, not only this run.
 
 Delete something only when the user message says deletions are allowed and a file proves it is gone, such as an integration whose code and configuration were removed. Never delete an entity that other parts of the landscape still use.
 

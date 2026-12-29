@@ -32,7 +32,8 @@ You add it to a repository with one workflow file. There is nothing to host.
 
 **What you get from a run:**
 
-- a shared draft in Caplo, with the file and line that prove each change in its description
+- a shared draft in Caplo. Its description links to the repository, and names the file and line that prove
+  each change
 - a report on the page of the workflow run, with a link to the draft
 - no draft when Caplo already matches the code
 
