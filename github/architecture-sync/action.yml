@@ -1,0 +1,92 @@
+name: Caplo architecture sync
+description: Compares your codebase with your Caplo workspace and puts the differences in a Caplo draft for review. Needs access to Claude models.
+author: Caplo
+
+branding:
+    icon: refresh-cw
+    color: blue
+
+inputs:
+    caplo-api-key:
+        description: Caplo workspace API key with Read and write access. Read only is enough for a dry run.
+        required: true
+    anthropic-api-key:
+        description: Anthropic API key. Leave it out when llm-provider is bedrock, vertex or foundry.
+        required: false
+    llm-provider:
+        description: Where the Claude model runs. One of anthropic, bedrock, vertex or foundry.
+        required: false
+        default: anthropic
+    model:
+        description: Claude model to use. Other models don't work. An alias such as sonnet or opus, or a full model ID of your provider.
+        required: false
+        default: sonnet
+    application:
+        description: The application or applications in Caplo that this codebase implements, by name. Empty lets the agent find them.
+        required: false
+    path:
+        description: Folder to compare, for a repository that holds several applications.
+        required: false
+        default: .
+    instructions:
+        description: Extra instructions for the agent, such as how your team models things or what to leave out.
+        required: false
+    dry-run:
+        description: Set to true to tell the agent to only report the differences and change nothing in Caplo. Use a Read only key to enforce it.
+        required: false
+        default: 'false'
+    allow-deletes:
+        description: Set to true to tell the agent it may put deletions in the draft when the code proves something is gone.
+        required: false
+        default: 'false'
+    max-budget-usd:
+        description: Stops the run when the estimated model cost in US dollars reaches this amount.
+        required: false
+        default: '10'
+    caplo-url:
+        description: Address of Caplo.
+        required: false
+        default: https://app.caplo.ai
+    claude-code-version:
+        description: Version of Claude Code to run.
+        required: false
+        default: 2.1.358
+
+outputs:
+    in-sync:
+        description: true when Caplo already matches the codebase, otherwise false.
+        value: ${{ steps.sync.outputs.in-sync }}
+    draft-url:
+        description: Link to the open Caplo draft of this codebase. Empty when there is none, and in a dry run.
+        value: ${{ steps.sync.outputs.draft-url }}
+    summary:
+        description: The report in Markdown, the same text as the job summary.
+        value: ${{ steps.sync.outputs.summary }}
+
+runs:
+    using: composite
+    steps:
+        - name: Install Claude Code
+          shell: bash
+          env:
+              CLAUDE_CODE_VERSION: ${{ inputs.claude-code-version }}
+          run: |
+              npm install --global --prefix "$RUNNER_TEMP/claude-code" --no-audit --no-fund --loglevel=error \
+                  "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
+
+        - name: Compare the codebase with Caplo
+          id: sync
+          shell: bash
+          env:
+              CAPLO_API_KEY: ${{ inputs.caplo-api-key }}
+              ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
+              SYNC_ALLOW_DELETES: ${{ inputs.allow-deletes }}
+              SYNC_APPLICATION: ${{ inputs.application }}
+              SYNC_CAPLO_URL: ${{ inputs.caplo-url }}
+              SYNC_DRY_RUN: ${{ inputs.dry-run }}
+              SYNC_INSTRUCTIONS: ${{ inputs.instructions }}
+              SYNC_LLM_PROVIDER: ${{ inputs.llm-provider }}
+              SYNC_MAX_BUDGET_USD: ${{ inputs.max-budget-usd }}
+              SYNC_MODEL: ${{ inputs.model }}
+              SYNC_PATH: ${{ inputs.path }}
+          run: CLAUDE_BIN="$RUNNER_TEMP/claude-code/bin/claude" node "$GITHUB_ACTION_PATH/scripts/sync.mjs"
