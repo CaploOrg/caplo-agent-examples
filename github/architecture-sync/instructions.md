@@ -18,38 +18,97 @@ Look for:
 - the applications and services that are deployed from this codebase
 - the interfaces they offer to other systems
 - the other systems they call or exchange data with, including external services for monitoring, analytics, email and AI models
-- the direction of each exchange: from the side that sends the main data. For a call that sends data and gets an answer, that is the caller
+- the direction of each exchange: from the side that sends the main data. For a call that sends data and gets an answer, that is the caller. For an embedded page, that is the application that embeds it
 - the databases, message brokers and platforms they run on
-- the main business data they own or use
+- the main business data they own or use, only when Caplo already shows data objects for its applications
 - the vendors of external products they depend on
 
-Stay at the level of an architecture landscape: what an enterprise architect would draw. Leave out classes, modules, libraries, single endpoints and single tables, and what only the build, deployment, backups or CI use. Report a helper service or website that is deployed separately under toCheck, unless Caplo already has it.
+Then list the connections, one application at a time, websites included. Two runs on the same code must find the same connections, so don't rely on searches you happen to think of. Answer all of these questions in writing for each application before you open Caplo, also when the answer is "none":
 
-Note the file and line that prove each finding. Without a file that proves it, it is not a finding. Tests, mocks, samples, commented-out code and development-only tooling prove nothing about the running system.
+1. Which platform does it run on? Every application has one. When another application serves the files of a web application, both run on the platform of that other application. An app inside another product runs on the platform that the vendor offers for such apps, not on the product.
+2. Which database, sign-in service, file storage, message broker and AI platform does it use itself? A web application that calls one of them from the browser uses it, also when its backend does too.
+3. Which external services does it call, load or embed, such as email, monitoring, analytics, marketing, payment, chat and booking?
+4. Which other applications in this codebase does its code call or embed? An address in a manifest or configuration that no code uses is not a call.
+5. Which interfaces does it offer to systems outside this codebase, such as a public API, an MCP server or events? Count one for each kind, not for each endpoint.
+
+Find the answers here:
+
+- **The hosts in the user message.** A script collected them from the code. Decide for every host whether it is a connection, and of which applications. Open the file when the name doesn't tell you. One host can stand for several applications, and an own subdomain can stand for a system behind it.
+- **The dependencies in the build manifests**, for systems that are reached through an SDK.
+- **The configuration**: variable names, bindings and connection settings.
+
+It is a connection when the running application exchanges data with the system or runs on it. That includes a tracking script and an embedded page, such as a chat, a form or a booking calendar. It is not a connection when it is:
+
+- a plain link to another site, or a source or example in the content
+- a host that only serves static files, such as fonts, images or a script library
+- a host that is only declared or allowed, such as in CORS, a content security policy or a manifest, while no code calls it
+- a host that only a script for deployment or maintenance uses
+
+Stay at the level of an architecture landscape: what an enterprise architect would draw. Leave out classes, modules, libraries, single endpoints and single tables, and what only the build, deployment, backups or CI use.
+
+Report these under toCheck instead of adding them, unless Caplo already has them:
+
+- a helper service or website that is deployed separately
+- a system the codebase only reaches through another platform, such as an identity provider that is set up in the authentication service
+
+Note the file and line that prove each finding. Without a file that proves it, it is not a finding. Tests, mocks, samples, commented-out code and development-only tooling prove nothing about the running system. Deployment scripts and their settings only prove which platform an application runs on.
 
 # 2. Read Caplo
 
 - Call list_entity_type_properties without arguments to see which entity types this workspace has enabled. You can only create those. Before you set properties, call it again with entityTypes for only the types you need: that answer has the allowed values.
 - Find the application or applications this codebase implements. If the user message names them, use those. Otherwise search on the repository name, the product name in the README and the service names, and read the description and relations of what you find:
     - One application clearly is this codebase: use it.
+    - The name in the user message is a product, or an application with parts: use the applications it is made up of, as far as this codebase implements them. That is no reason to doubt.
     - You doubt whether it is: change nothing. Report the candidates under toCheck, and ask for the `application` input to be set. Everything else hangs on this match, so a wrong one spoils the whole draft.
     - There is none, or none with the name in the user message: add it.
-- Load what is connected to them with search_graph_neighborhood or list_entity_relations.
+- Load all their relations, in both directions, with list_entity_relations. Do the same for their parents, their parts, and the functions, services and interfaces they realize or offer. Then load the relations of the functions and services those lead to, because the platforms are often connected there.
 - Search for every other system you found before you decide it is missing. Pass the full name, the acronym and a distinctive word. One search_entities call takes 25 strings, so check several systems at once, and ignore a hit where a short acronym is only part of a word. The same system often has another name in Caplo: "Postgres" and "PostgreSQL 16", or "SF" and "Salesforce".
-- See how the workspace models similar things, such as which entity type it uses for a database or an API, and which relation type connects them. Do it the same way, also when you would have chosen differently.
-- Where the workspace has no example, use the enabled type that fits best: application for a software product or SaaS service, systemSoftware for a database or message broker, itInfrastructure for a hosting platform, applicationInterface for an API. Check the relation with list_valid_relation_types.
+- Load the relations of every system you found in Caplo as well. How it is connected to the application often only shows from its side.
 - When the user message gives a draft id, pass it as draftId in every lookup. You then see the live workspace plus what the draft already holds.
 
 # 3. Compare
 
 - **In the code, not in Caplo:** add it.
-- **In both, but Caplo is wrong:** update it, only when a file directly contradicts what Caplo says. Another wording is not a difference.
+- **In both, but Caplo is wrong:** update it, only when a file directly contradicts what Caplo says. Another wording is not a difference. When the correction also needs a deletion and deletions are not allowed, change nothing and report both parts under toCheck, so that the draft never shows the old and the new side by side.
 - **In Caplo, not in the code:** leave it, and report it under toCheck. A codebase shows only part of the landscape: the relation can live in another repository, or be handled outside the code.
 - **Unsure:** leave it, and report it under toCheck.
 
 People maintain the rest of Caplo by hand. Fill in a property only when it is empty or a file proves it wrong. Never change an owner, cost, lifecycle, assessment or planning date.
 
 Add everything that is certain, also when that is a lot, as on a first run. Leave out what is only likely: a reviewer who has to reject half of a draft stops reading the next one.
+
+Compare pair by pair. Take each application, and go through every system you found and every platform and external system that Caplo already has. For each pair, ask whether the application uses that system, and if so whether Caplo shows it. Each application has its own connections: when Caplo connects a system to one application, that says nothing about the others. The other applications in this codebase are systems too, so compare those pairs as well.
+
+## When a relation is missing
+
+A connection can be modelled in more than one way, and the workspace already chose one. A relation is only missing when Caplo doesn't show the connection in any way. It is already there, so you add nothing, when one of these is true:
+
+- **Directly:** the two have a relation, whatever its type, direction or name. A database that realizes the application already says that the application uses that database, so it needs no flow.
+- **Through a function, service or interface:** the application has a function, service or interface that leads to one the system is connected to, directly or with other functions and services in between. An AI provider and the application that both realize "Chat assistant" are connected. So are an authentication platform that realizes "User sign-in" and an application whose function "Access control" realizes that same service.
+- **Through a parent or a part:** the system has a relation with the parent of the application, or with one of its parts. The same goes for a part of the system. A parent that is only connected through its other parts doesn't count.
+
+Another type, direction, name or level than you would choose is not a difference, and no reason to add a second relation or to report it.
+
+## How to model what is missing
+
+First look for the closest example in the workspace: a system of the same kind that does the same for an application, such as the monitoring service, database or AI provider it already has. Copy everything from it: the entity type, the relation type, the direction, the kind of element it connects to, and whether the relation has a name. Do this also when you would have chosen differently.
+
+Only without such an example, use this:
+
+| What is missing                                                                                     | Entity type          | Relation                                                   |
+| --------------------------------------------------------------------------------------------------- | -------------------- | ---------------------------------------------------------- |
+| Another application, a SaaS product or an external service that the application exchanges data with | application          | flows, from the side that sends the main data to the other |
+| A database or message broker the application uses                                                   | systemSoftware       | the systemSoftware realizes the application                |
+| A hosting, cloud or AI platform the application runs on or uses                                     | itInfrastructure     | the itInfrastructure realizes the application              |
+| An API the application offers                                                                       | applicationInterface | the interface is a child of the application                |
+| One of the applications that together make up a product                                             | application          | the application is a child of the product                  |
+| Main business data the application owns or uses                                                     | dataObject           | the data object is accessed by the application             |
+
+When one of these entity types isn't enabled, use the enabled type that is closest. list_valid_relation_types says which relations are allowed, not which one is right: use it only to check your choice.
+
+Connect the system to the application that calls it, not to its parent or a function, unless the example does it differently. Add one relation for each pair. Give it a name only when relations of that type in the workspace have names and the name of the closest example fits. Then use that name word for word, so that every analytics or tracking tool gets the same "sends analytics".
+
+Name a new system as its vendor does. Add a platform once, as a whole, such as "Cloudflare" or "Supabase", also when the applications use several of its products. Only for AWS, Azure and Google Cloud, add each service they use, such as "Amazon Bedrock". Name a new interface with the full name that the application has in Caplo, followed by the kind of interface: for the application "Billing backend", that is "Billing backend REST API" or "Billing backend MCP server".
 
 # 4. Write the draft
 
@@ -59,11 +118,13 @@ If nothing has to change, don't create a draft.
 
 Otherwise:
 
-1. Use the draft id from the user message. If there is none, call create_draft with exactly the name from the user message and isPrivate: false, so that the team can find it.
-2. Call create_entities, then create_relations, and update_entities or update_relation for corrections. Give every new entity a one-sentence description when its type has that property.
-3. Read the result of each call. Fix the items that came back as an error, or report them under toCheck.
-4. Call list_changes with the draftId, and page on while there is more. Check that the draft holds what you meant to change.
-5. Leave the description of the draft alone: don't set it with create_draft or update_draft. The run writes your draftDescription there, adds the link to the repository, and keeps the notes that people added.
+1. Use the draft id from the user message. If there is none, call create_draft with exactly the name from the user message and isPrivate: false, so that the team can find it. If Caplo answers that the name already exists, only change the number at the end: `(2)` when there is none, otherwise the next one. The run finds the draft by that name.
+2. Go through your list of relations to add once more, and drop each one that Caplo already shows in one of the ways under "When a relation is missing". For a system that Caplo already has, check it from its side: load the relations of the functions and services it realizes, then of the functions and services those lead to, and see whether you arrive at the application.
+3. Check that every application now has the platform it runs on, in Caplo or in your list. If one has none, answer question 1 again for it.
+4. Call create_entities, then create_relations, and update_entities or update_relation for corrections. Give every new entity a one-sentence description when its type has that property.
+5. Read the result of each call. Fix the items that came back as an error, or report them under toCheck.
+6. Call list_changes with the draftId, and page on while there is more. Check that the draft holds what you meant to change.
+7. Leave the description of the draft alone: don't set it with create_draft or update_draft. The run writes your draftDescription there, adds the link to the repository, and keeps the notes that people added.
 
 Delete something only when the user message says deletions are allowed and a file proves it is gone, such as an integration whose code and configuration were removed. Never delete an entity that other parts of the landscape still use.
 

@@ -6,12 +6,21 @@
  *
  *   1. Checks the inputs and the Caplo API key.
  *   2. Looks for an open draft from an earlier run, so that runs add to one draft.
- *   3. Runs the agent with instructions.md and every Caplo tool the API key allows.
- *   4. Writes the description of the draft, with a link to the repository, and keeps people's notes.
- *   5. Writes the job summary and the outputs of the action.
+ *   3. Lists the hosts the code names, so that every run starts from the same list.
+ *   4. Runs the agent with instructions.md and every Caplo tool the API key allows.
+ *   5. Writes the description of the draft, with a link to the repository, and keeps people's notes.
+ *   6. Writes the job summary and the outputs of the action.
  */
 import { spawn } from 'node:child_process';
-import { appendFileSync, existsSync, mkdtempSync, rmSync, statSync } from 'node:fs';
+import {
+    appendFileSync,
+    existsSync,
+    mkdtempSync,
+    readFileSync,
+    readdirSync,
+    rmSync,
+    statSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -30,6 +39,20 @@ const SECRET_FILES = [
     '*.pem',
     '*.key',
 ];
+
+/** Folders and files that say nothing about the running system, so their hosts are left out. */
+const SKIPPED_FOLDERS =
+    /^(\..*|node_modules|bower_components|dist|build|out|target|coverage|tests?|__tests__|__mocks__|e2e|fixtures|docs?)$/i;
+const SKIPPED_FILES =
+    /(\.(test|spec|stories|min)\.\w+|\.d\.ts|\.(mdx?|txt|svg|csv|map|lock|snap|bpmn|pem|key)|[-.]lock\.\w+)$|^\.env(?!.*(example|sample|template))/i;
+const MAX_FILE_BYTES = 1_000_000;
+const MAX_HOSTS = 200;
+const MAX_PLACES = 5;
+
+/** The host in a URL of any scheme, or in an address such as "//cdn.example.com/script.js". */
+const HOST = /(?:[a-z0-9]:|["'`(=])\/\/(?:[^\s"'`@/]*@)?((?:[a-z0-9-]+\.)+[a-z]{2,})(?![\w.-]*@)/gi;
+const NAMESPACE_HOSTS =
+    /(^|\.)(w3\.org|schema\.org|json-schema\.org|xmlsoap\.org|omg\.org|example\.(com|net|org))$/;
 
 /** The switches that send Claude Code to a cloud platform instead of the Anthropic API. */
 const PROVIDERS = {
@@ -90,13 +113,13 @@ try {
 
 async function main() {
     await checkApiKey();
-    const earlierDraft = await findOpenDraft();
+    const { openDraft: earlierDraft, newName } = await findDrafts();
     if (earlierDraft) console.log(`Continuing the open draft ${earlierDraft.url}`);
 
-    const { result, costUsd } = await runAgent(buildPrompt(earlierDraft));
+    const { result, costUsd } = await runAgent(buildPrompt(earlierDraft, newName));
 
     // Look the draft up instead of taking the agent's word for it.
-    const draft = input.dryRun ? undefined : await findOpenDraft();
+    const draft = input.dryRun ? undefined : (await findDrafts()).openDraft;
     if (!input.dryRun && result.changes.length > 0 && !draft) {
         throw new Error(
             `The agent reported ${result.changes.length} change(s), but Caplo has no open draft named "${input.draftName}". Run the workflow again.`
@@ -211,18 +234,34 @@ async function checkApiKey() {
     console.log(`Caplo workspace: ${workspace.name ?? workspace.id} (API key "${key.name}")`);
 }
 
-/** The draft of an earlier run that nobody has published yet, found by its name. */
-async function findOpenDraft() {
+/**
+ * The draft of an earlier run that nobody has published yet, found by its name, and the name for a
+ * new one. A published draft keeps its name in Caplo, so the draft after it gets a number:
+ * "Architecture sync: owner/repository (2)".
+ */
+async function findDrafts() {
+    const taken = new Set();
+    let openDraft;
     let cursor;
     do {
-        const query = new URLSearchParams({ status: 'open', limit: '100' });
+        const query = new URLSearchParams({ limit: '100' });
         if (cursor) query.set('cursor', cursor);
         const page = await caploApi(`/drafts?${query}`);
-        const draft = page.data.find(({ name }) => name === input.draftName);
-        if (draft) return draft;
+        for (const draft of page.data.filter(({ name }) => isSyncDraftName(name))) {
+            taken.add(draft.name);
+            if (draft.status === 'open') openDraft ??= draft;
+        }
         cursor = page.next_cursor;
     } while (cursor);
-    return undefined;
+
+    let newName = input.draftName;
+    for (let number = 2; taken.has(newName); number++) newName = `${input.draftName} (${number})`;
+    return { openDraft, newName };
+}
+
+function isSyncDraftName(name) {
+    if (!name.startsWith(input.draftName)) return false;
+    return /^( \(\d+\))?$/.test(name.slice(input.draftName.length));
 }
 
 /**
@@ -294,7 +333,42 @@ async function callCaploTool(name, args) {
     }
 }
 
-function buildPrompt(draft) {
+/**
+ * The hosts that the code names, with the first line in each file that does. Without this list, what a
+ * run finds depends on the searches the agent thinks of. Holds host names only: the rest of a URL can
+ * be secret.
+ */
+function findHosts() {
+    const places = new Map();
+    const visit = folder => {
+        const entries = readdirSync(folder, { withFileTypes: true });
+        for (const entry of entries.sort((a, b) => (a.name < b.name ? -1 : 1))) {
+            const path = join(folder, entry.name);
+            if (entry.isDirectory()) {
+                if (!SKIPPED_FOLDERS.test(entry.name)) visit(path);
+                continue;
+            }
+            if (!entry.isFile() || SKIPPED_FILES.test(entry.name)) continue;
+            if (statSync(path).size > MAX_FILE_BYTES) continue;
+            const text = readFileSync(path, 'utf8');
+            if (text.includes('\0')) continue;
+            const found = new Set();
+            text.split('\n').forEach((line, index) => {
+                for (const [, name] of line.matchAll(HOST)) {
+                    const host = name.toLowerCase();
+                    if (found.has(host) || NAMESPACE_HOSTS.test(host)) continue;
+                    found.add(host);
+                    if (!places.has(host)) places.set(host, []);
+                    places.get(host).push(`${relative(input.codebase, path)}:${index + 1}`);
+                }
+            });
+        }
+    };
+    visit(input.codebase);
+    return [...places].sort(([a], [b]) => (a < b ? -1 : 1));
+}
+
+function buildPrompt(draft, newName) {
     const lines = [
         'Compare this codebase with Caplo and follow your instructions.',
         '',
@@ -304,10 +378,20 @@ function buildPrompt(draft) {
             ? `- What it implements in Caplo: ${input.application}`
             : '- What it implements in Caplo: not given, find it yourself',
         input.dryRun && '- Dry run: yes. Change nothing in Caplo, only report.',
-        !input.dryRun && `- Draft name: ${input.draftName}`,
+        !input.dryRun && `- Draft name: ${draft?.name ?? newName}`,
         draft && `- Draft id: ${draft.id} (an open draft from an earlier run)`,
         !input.dryRun && `- Deletions allowed: ${input.allowDeletes ? 'yes' : 'no'}`,
     ];
+    const hosts = findHosts();
+    if (hosts.length > 0) {
+        lines.push('', 'Hosts that the code names, found by a script:', '');
+        for (const [host, places] of hosts.slice(0, MAX_HOSTS)) {
+            const rest = places.length - MAX_PLACES;
+            const more = rest > 0 ? ` and ${rest} other files` : '';
+            lines.push(`- ${host}: ${places.slice(0, MAX_PLACES).join(', ')}${more}`);
+        }
+        if (hosts.length > MAX_HOSTS) lines.push(`- and ${hosts.length - MAX_HOSTS} other hosts`);
+    }
     if (input.instructions) {
         lines.push('', 'Extra instructions from the team that owns this codebase:', '');
         lines.push(input.instructions);
