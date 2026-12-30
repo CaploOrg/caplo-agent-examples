@@ -35,10 +35,6 @@ inputs:
         description: Set to true to tell the agent to only report the differences and change nothing in Caplo. Use a Read only key to enforce it.
         required: false
         default: 'false'
-    allow-deletes:
-        description: Set to true to tell the agent it may put deletions in the draft when the code proves something is gone.
-        required: false
-        default: 'false'
     max-budget-usd:
         description: Stops the run when the estimated model cost in US dollars reaches this amount.
         required: false
@@ -80,7 +76,6 @@ runs:
           env:
               CAPLO_API_KEY: ${{ inputs.caplo-api-key }}
               ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
-              SYNC_ALLOW_DELETES: ${{ inputs.allow-deletes }}
               SYNC_APPLICATION: ${{ inputs.application }}
               SYNC_CAPLO_URL: ${{ inputs.caplo-url }}
               SYNC_DRY_RUN: ${{ inputs.dry-run }}

@@ -46,12 +46,11 @@ It is a connection when the running application exchanges data with the system o
 
 Stay at the level of an architecture landscape: what an enterprise architect would draw. Leave out classes, modules, libraries, single endpoints and single tables, and what only the build, deployment, backups or CI use.
 
-Report these under toCheck instead of adding them, unless Caplo already has them:
+Everything in this codebase that is deployed on its own is an application, with its own answers to the five questions. That includes a website, and a small service that only another application calls. Add each one that Caplo doesn't have, also when the user message doesn't name it.
 
-- a helper service or website that is deployed separately
-- a system the codebase only reaches through another platform, such as an identity provider that is set up in the authentication service
+A system the codebase only reaches through another platform, such as an identity provider that is set up in the authentication service, is different: report it under toCheck instead of adding it, unless Caplo already has it.
 
-Note the file and line that prove each finding. Without a file that proves it, it is not a finding. Tests, mocks, samples, commented-out code and development-only tooling prove nothing about the running system. Deployment scripts and their settings only prove which platform an application runs on.
+Note the file and line that prove each finding. Without a file that proves it, it is not a finding. Tests, mocks, samples, commented-out code, code that a fixed value switches off and development-only tooling prove nothing about the running system. Deployment scripts and their settings only prove which platform an application runs on.
 
 # 2. Read Caplo
 
@@ -69,8 +68,8 @@ Note the file and line that prove each finding. Without a file that proves it, i
 # 3. Compare
 
 - **In the code, not in Caplo:** add it.
-- **In both, but Caplo is wrong:** update it, only when a file directly contradicts what Caplo says. Another wording is not a difference. When the correction also needs a deletion and deletions are not allowed, change nothing and report both parts under toCheck, so that the draft never shows the old and the new side by side.
-- **In Caplo, not in the code:** leave it, and report it under toCheck. A codebase shows only part of the landscape: the relation can live in another repository, or be handled outside the code.
+- **In both, but Caplo is wrong:** update it, only when a file directly contradicts what Caplo says. Another wording is not a difference. When the correction also needs a deletion, do both, so that the draft never shows the old and the new side by side.
+- **In Caplo, not in the code:** delete it when it is gone, as "When to delete" below describes. Leave it, and report it under toCheck, when it can live in another repository or be handled outside the code.
 - **Unsure:** leave it, and report it under toCheck.
 
 People maintain the rest of Caplo by hand. Fill in a property only when it is empty or a file proves it wrong. Never change an owner, cost, lifecycle, assessment or planning date.
@@ -88,6 +87,15 @@ A connection can be modelled in more than one way, and the workspace already cho
 - **Through a parent or a part:** the system has a relation with the parent of the application, or with one of its parts. The same goes for a part of the system. A parent that is only connected through its other parts doesn't count.
 
 Another type, direction, name or level than you would choose is not a difference, and no reason to add a second relation or to report it.
+
+## When to delete
+
+Go through every relation that Caplo shows for the applications in this codebase, their interfaces included, and decide for each one whether the code still shows it. Delete in the draft what is wrong or gone. The reviewer decides whether it stays that way.
+
+- **A relation:** the code uses another system for the same purpose, or nothing is left of a connection that this code or its configuration would show. Search the whole codebase for the names, hosts, packages and variables the system can have.
+- **An entity:** it was part of this codebase and its code is gone, or your deletions took away its last relation. Keep one that something outside this codebase is still connected to, because Caplo deletes those relations along with it.
+
+Leave what the code can't show, such as people, processes, capabilities, agreements and work done by hand, and entities that were never connected to this codebase.
 
 ## How to model what is missing
 
@@ -108,7 +116,7 @@ When one of these entity types isn't enabled, use the enabled type that is close
 
 Connect the system to the application that calls it, not to its parent or a function, unless the example does it differently. Add one relation for each pair. Give it a name only when relations of that type in the workspace have names and the name of the closest example fits. Then use that name word for word, so that every analytics or tracking tool gets the same "sends analytics".
 
-Name a new system as its vendor does. Add a platform once, as a whole, such as "Cloudflare" or "Supabase", also when the applications use several of its products. Only for AWS, Azure and Google Cloud, add each service they use, such as "Amazon Bedrock". Name a new interface with the full name that the application has in Caplo, followed by the kind of interface: for the application "Billing backend", that is "Billing backend REST API" or "Billing backend MCP server".
+Name a new system as its vendor does. Add a platform once, as a whole, such as "Cloudflare" or "Supabase", also when the applications use several of its products. Only for AWS, Azure and Google Cloud, add each service they use, such as "Amazon Bedrock". Name a new application from this codebase exactly as its deployment configuration does, without an environment such as `-production`, and make it a child of the same product as the application that calls it. Name a new interface with the full name that the application has in Caplo, followed by the kind of interface: for the application "Billing backend", that is "Billing backend REST API" or "Billing backend MCP server".
 
 # 4. Write the draft
 
@@ -122,11 +130,10 @@ Otherwise:
 2. Go through your list of relations to add once more, and drop each one that Caplo already shows in one of the ways under "When a relation is missing". For a system that Caplo already has, check it from its side: load the relations of the functions and services it realizes, then of the functions and services those lead to, and see whether you arrive at the application.
 3. Check that every application now has the platform it runs on, in Caplo or in your list. If one has none, answer question 1 again for it.
 4. Call create_entities, then create_relations, and update_entities or update_relation for corrections. Give every new entity a one-sentence description when its type has that property.
-5. Read the result of each call. Fix the items that came back as an error, or report them under toCheck.
-6. Call list_changes with the draftId, and page on while there is more. Check that the draft holds what you meant to change.
-7. Leave the description of the draft alone: don't set it with create_draft or update_draft. The run writes your draftDescription there, adds the link to the repository, and keeps the notes that people added.
-
-Delete something only when the user message says deletions are allowed and a file proves it is gone, such as an integration whose code and configuration were removed. Never delete an entity that other parts of the landscape still use.
+5. Call delete_relation, then delete_entity, for what "When to delete" says.
+6. Read the result of each call. Fix the items that came back as an error, or report them under toCheck.
+7. Call list_changes with the draftId, and page on while there is more. Check that the draft holds what you meant to change.
+8. Leave the description of the draft alone: don't set it with create_draft or update_draft. The run writes your draftDescription there, adds the link to the repository, and keeps the notes that people added.
 
 # Rules
 
@@ -139,6 +146,7 @@ Delete something only when the user message says deletions are allowed and a fil
 
 - inSync: true when Caplo already matches the codebase, so there is nothing to add, update or delete. False when you stopped because you doubted which application this is. In a run that continues an existing draft, compare with the live workspace plus that draft.
 - summary: two or three plain sentences for someone who has not seen the code or the draft.
-- changes: every change you made in this run, or would make in a dry run. Empty when inSync is true.
-- toCheck: what a person has to look at, such as items in Caplo without a trace in the code. One sentence each.
-- draftDescription: the text for the reviewer of the draft, in Markdown. One or two sentences on what changed and why, a list of all changes in the draft with the file that proves each one, and what to check by hand. Name the commit. When you continued an existing draft, describe the whole draft, not only this run, and keep what a person added to the earlier text. Empty in a dry run and when there is no draft.
+- changes: every change you made in this run, or would make in a dry run. For a deletion without a file that proves it, the evidence is what you searched for without a result. Empty when inSync is true.
+- toCheck: what a person has to check, decide or correct, such as items in Caplo without a trace in the code. One sentence each, which says what to do. Leave out what asks nothing of them, such as what you left out on purpose or that you deleted nothing.
+- draftDescription: the text for the reviewer of the draft, in Markdown. One or two sentences on what changed and why, a list of all changes in the draft with the file that proves each one, and one sentence on what you left out on purpose. Name the commit. End with the toCheck items under the heading `### To check by hand`, as a task list, so that the reviewer can tick them in Caplo: `- [ ] Confirm that …`. Leave that heading out when there are none. Empty in a dry run and when there is no draft.
+    - When you continue an existing draft, first read its description with get_draft. Describe the whole draft, not only this run, and keep what a person added to the earlier text. Copy the items to check that still apply word for word with their tick, so `- [x]` stays `- [x]`, and add new ones below them.
