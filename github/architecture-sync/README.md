@@ -51,9 +51,14 @@ You need:
 In Caplo, open **Settings > API keys** and create a key with **Read and write** access. Copy it right
 away: Caplo shows it once.
 
-Under **Team**, choose a team that has only **Read** checked under **Settings > Access control**. A draft
-doesn't need more, and the key then can't change your live workspace, whoever holds it. See
-[Members and access](https://docs.caplo.ai/docs/members-and-access).
+Under **Team**, choose a team that may **Create**, **Update** and **Delete** entities and relations. The
+**Everyone** team may, unless an admin changed it under **Settings > Access control**. A team with only
+**Read** isn't enough: the team also limits what a key may do in a draft, so Caplo refuses the changes of the
+sync. See [Members and access](https://docs.caplo.ai/docs/members-and-access).
+
+The action writes only in a draft, but the key can do more: anyone who has it can also change your live
+workspace through Caplo's REST API. Store it only as a secret, and revoke it under **Settings > API keys** if
+it leaks.
 
 ### 2. Add the secrets to GitHub
 
