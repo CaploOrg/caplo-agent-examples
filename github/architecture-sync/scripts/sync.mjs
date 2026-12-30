@@ -91,7 +91,7 @@ const RESULT_SCHEMA = {
                     evidence: {
                         type: 'string',
                         description:
-                            'Path and line in the codebase, e.g. "src/billing/client.ts:12"',
+                            'Path and line in the codebase, e.g. "src/billing/client.ts:12". For something that is gone: what you searched for',
                     },
                 },
             },
@@ -187,7 +187,6 @@ function readInputs() {
     const repositoryUrl =
         server && process.env.GITHUB_REPOSITORY ? `${server}/${repository}` : undefined;
     return {
-        allowDeletes: flag('SYNC_ALLOW_DELETES', 'allow-deletes'),
         application: env('SYNC_APPLICATION'),
         caploUrl,
         codebase,
@@ -380,7 +379,6 @@ function buildPrompt(draft, newName) {
         input.dryRun && '- Dry run: yes. Change nothing in Caplo, only report.',
         !input.dryRun && `- Draft name: ${draft?.name ?? newName}`,
         draft && `- Draft id: ${draft.id} (an open draft from an earlier run)`,
-        !input.dryRun && `- Deletions allowed: ${input.allowDeletes ? 'yes' : 'no'}`,
     ];
     const hosts = findHosts();
     if (hosts.length > 0) {

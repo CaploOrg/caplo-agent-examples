@@ -250,7 +250,6 @@ organization has an agreement for zero data retention, stay on `sonnet`.
 | `path`                | No       | `.`                    | Folder to compare. See [Several applications in one repository](#several-applications-in-one-repository) |
 | `instructions`        | No       |                        | Extra instructions for the agent. See [Steer the agent](#steer-the-agent)                                |
 | `dry-run`             | No       | `false`                | `true` tells the agent to only report, and change nothing in Caplo                                       |
-| `allow-deletes`       | No       | `false`                | `true` tells the agent it may put deletions in the draft, when the code proves something is gone         |
 | `max-budget-usd`      | No       | `10`                   | Stops the run when its estimated model cost reaches this amount                                          |
 | `caplo-url`           | No       | `https://app.caplo.ai` | Address of Caplo                                                                                         |
 | `claude-code-version` | No       | `2.1.358`              | Version of [Claude Code](https://code.claude.com/docs) that runs the agent                               |
@@ -341,19 +340,21 @@ it on the whole repository instead and name all applications in `application`.
 
 ## What it changes in Caplo, and what it doesn't
 
-- It adds and updates **entities and relations**, always in a draft. Caplo has no tool for an agent to
+- It adds, updates and deletes **entities and relations**, always in a draft. Caplo has no tool for an agent to
   publish one.
 - It keeps **one open draft per codebase**. While that draft is open, later runs add to it. After you
   publish or delete it, the next run that finds a difference starts a new one. Caplo doesn't use the name of a
   published draft again, so the new one gets a number, such as `Architecture sync: <owner>/<repository> (2)`.
 - It keeps **your notes in the description of the draft**. Each run replaces only its own text. Add your notes
   below the line that says so.
+- It lists **what to check by hand** in that description as checkboxes, so you can tick what you've done.
 - It uses the entity types **your workspace has turned on**, and copies how you modelled similar things.
 - It adds a relation only when Caplo **doesn't show that connection yet in any way**, also not through a
   function, a service or the parent application. How you modelled it is your choice, not a difference.
-- It adds only what a file proves. Something in Caplo without a trace in the code is reported under **To
-  check by hand**, not deleted: it may live in another repository. The same goes for a mistake in Caplo that
-  it can only correct by deleting something, unless you set `allow-deletes`.
+- It adds only what a file proves, and **deletes what the code shows is wrong or gone**. An entity goes when its
+  code is gone or its last relation is. All of that happens in the draft, so you decide.
+- It reports what the code can't tell under **To check by hand**, such as something that may live in another
+  repository.
 - It leaves owners, costs, lifecycle and other fields that people maintain.
 - It leaves diagrams, BPMN, documents, reports and pages alone, unless you ask for them in
   `instructions`, for example "Add new systems to the diagram Order landscape". It can't edit an existing
@@ -368,8 +369,8 @@ An AI agent can be wrong. The draft is there so that a person decides.
 - **The API key decides what it can do in Caplo.** The agent gets every tool of Caplo's
   [MCP server](https://docs.caplo.ai/docs/mcp-technical-reference#what-an-api-key-may-call) that the key
   may call. A **Read only** key gets only the tools that change nothing.
-- **`dry-run` and `allow-deletes` are instructions to the agent**, not locks. For a dry run that can't change
-  anything, use a **Read only** key.
+- **`dry-run` is an instruction to the agent**, not a lock. For a dry run that can't change anything, use a
+  **Read only** key.
 - **Your repository can't reconfigure it.** Settings, hooks, `CLAUDE.md` and MCP servers for Claude Code
   in the repository are ignored. Text in the code is treated as information, not as instructions. That
   lowers the risk of prompt injection but doesn't remove it, so read a draft before you publish it.
